@@ -13182,6 +13182,8 @@ function inspect(path,id,stream){
             });
             return skip.length ? {skip: skip} : false;
          };
+         // Optional VizieR mirror for the ImageSolver catalog queries (default server is read from the user's ImageSolver settings).
+         if (args.vizierServer) Settings.write("ImageSolver/solver/vizierServer", DataType.UTF16String, args.vizierServer);
          dialog.autoBlink_CheckBox.checked = false; dialog.proceedBad_CheckBox.checked = true; dialog.autoOpen_CheckBox.checked = false;
          if (!File.directoryExists(inputDir)) throw Error("Input directory missing: " + inputDir);
          ensureDirectory(projectDir); dialog.project_Edit.text = projectDir;

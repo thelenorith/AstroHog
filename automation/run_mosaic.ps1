@@ -13,6 +13,7 @@ param(
   [switch]$NoLock,                 # caller already handles the desktop lock
   [string]$PixInsight = 'C:\Program Files\PixInsight\bin\PixInsight.exe',
   [string]$DesktopLock = 'C:\Users\thele\source\_claude\tools\screenlock.ps1',
+  [string]$VizierServer = '',      # e.g. https://vizier.cfa.harvard.edu/ when the CDS default is down (404)
   [int]$InstanceId = 91
 )
 $ErrorActionPreference = 'Stop'
@@ -38,6 +39,7 @@ Remove-Item -LiteralPath $resultPath -ErrorAction SilentlyContinue
 # Desktop lock (PixInsight opens windows even in automation mode). Called in-process so the owner id stays stable.
 $locked = $false
 if (-not $NoLock -and (Test-Path -LiteralPath $DesktopLock)) {
+  if (-not $env:CLAUDE_SESSION_ID) { $env:CLAUDE_SESSION_ID = "astrohog-$PID" }   # stable lock owner for acquire and release
   $r = & $DesktopLock acquire "AstroHog PixInsight run $(Split-Path $target -Leaf)" -TtlMinutes ($TimeoutMin + 15)
   if ($LASTEXITCODE -eq 2) { Fail "desktop lock busy: $r" }
   $locked = $true
@@ -46,7 +48,7 @@ if (-not $NoLock -and (Test-Path -LiteralPath $DesktopLock)) {
 $timedOut = $false; $exitCode = $null; $p = $null; $argsFile = $null
 try {
   $argsFile = Join-Path $env:TEMP ("astrohog-args-{0}.json" -f [guid]::NewGuid().ToString('N'))
-  $json = [ordered]@{ inputDir = $accept.Replace('\','/'); projectDir = $project.Replace('\','/'); resultPath = $resultPath.Replace('\','/'); resume = [bool]$Resume } | ConvertTo-Json
+  $json = [ordered]@{ inputDir = $accept.Replace('\','/'); projectDir = $project.Replace('\','/'); resultPath = $resultPath.Replace('\','/'); resume = [bool]$Resume; vizierServer = $VizierServer } | ConvertTo-Json
   [IO.File]::WriteAllText($argsFile, $json, (New-Object Text.UTF8Encoding($false)))   # no BOM
   $runArg = '"-r={0},{1}"' -f $jsPath.Replace('\','/'), $argsFile.Replace('\','/')
   $argList = @('--automation-mode', "-n=$InstanceId", '--no-focus-stealing', $runArg, '--force-exit')
