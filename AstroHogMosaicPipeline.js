@@ -13146,6 +13146,82 @@ function inspect(path,id,stream){
 
    try {verifyHost();}
    catch(error){(new MessageBox(String(error),SCRIPT_NAME+" "+SCRIPT_VERSION,StdIcon_Error,StdButton_Ok)).execute();return;}
+   // ==== HEADLESS AUTOMATION (not part of upstream; isolated block) ====
+   // Active only when an args file is given as the first script argument
+   // (PixInsight -r=<script>,<args.json>) or in env ASTROHOG_AUTOMATION.
+   // args.json: {inputDir, projectDir, resultPath}. In --automation-mode a
+   // MessageBox returns its FIRST listed button at once, which already gives
+   // the wanted policy (run: Yes; no-preview build: Yes; finish without
+   // panels: No = fail). Custom modal Dialogs would block, so they are stubbed.
+   function automationArgsPath() {
+      let p = "";
+      try {const a = Runtime.jsArguments; if (a && a.length && /\.json$/i.test(a[0])) p = a[0];} catch (e) {}
+      if (!p) try {p = System.getEnvironmentVariable("ASTROHOG_AUTOMATION") || "";} catch (e) {}
+      return p && File.exists(p) ? p : "";
+   }
+   function runAutomation(dialog, argsPath) {
+      const t0 = Date.now(), res = {status: "failed", error: "", scriptVersion: SCRIPT_VERSION, startedUtc: (new Date()).toISOString(),
+         pixInsight: CoreApplication.versionMajor + "." + CoreApplication.versionMinor + "." + CoreApplication.versionRelease + "." + CoreApplication.versionRevision,
+         inputFiles: 0, projectDir: "", mosaic: [], warnings: [], timingsMs: {}};
+      let resultPath = "";
+      const save = function () {if (resultPath) try {res.timingsMs.total = Date.now() - t0; File.writeTextFile(resultPath, JSON.stringify(res, null, 1));} catch (e) {}};
+      try {
+         const args = JSON.parse(File.readTextFile(argsPath));
+         resultPath = args.resultPath; res.status = "running"; save();
+         const inputDir = canonicalPath(args.inputDir), projectDir = canonicalPath(args.projectDir);
+         res.projectDir = projectDir;
+         // Custom modal dialogs cannot be answered headless: skip framing preview, withhold isolated panels,
+         // and answer pre-stack Blink as the 60 s "proceed through bad images" timeout would (skip flagged lights).
+         previewFraming = function () {return true;};
+         askForOmission = function () {return false;};
+         PipelineDialog.prototype.reviewSubframes = function (ids, failures, prestack) {
+            if (!ids || !prestack || !this.currentManifest) return false;
+            const skip = [];
+            this.currentManifest.integrationPlan.filter(function (j) {return ids.indexOf(j.jobId) >= 0;}).forEach(function (j) {
+               reviewFrameRows(j, failures && failures[j.jobId]).forEach(function (r) {if (r.reason) skip.push(r.path);});
+            });
+            return skip.length ? {skip: skip} : false;
+         };
+         dialog.autoBlink_CheckBox.checked = false; dialog.proceedBad_CheckBox.checked = true; dialog.autoOpen_CheckBox.checked = false;
+         if (!File.directoryExists(inputDir)) throw Error("Input directory missing: " + inputDir);
+         ensureDirectory(projectDir); dialog.project_Edit.text = projectDir;
+         const tScan = Date.now();
+         if (args.resume) {
+            // Continue a saved plan; completed deterministic outputs are reused by the script.
+            if (dialog.loadProjectDirectory(projectDir, true) !== true) throw Error("No saved project to resume in " + projectDir);
+            res.inputFiles = dialog.inputFiles.length;
+         } else {
+            // Same path as the "add folder" button: classification of lights/calibration is the script's own.
+            const found = []; discoverFiles(inputDir, found);
+            dialog.rootFolders = uniqueSorted(dialog.rootFolders.concat([inputDir]));
+            dialog.addInputFiles(uniqueSorted(found), null, inputDir);
+            res.inputFiles = dialog.inputFiles.length;
+            if (!res.inputFiles) throw Error("No usable FITS/XISF files found under " + inputDir);
+            dialog.scanAndSave();
+         }
+         res.timingsMs.scan = Date.now() - tScan;
+         if (!dialog.currentManifest) throw Error("Planning failed: " + ((betaRun && betaRun.error && betaRun.error.message) || "no plan saved"));
+         if (!dialog.run_Button.enabled) throw Error("Plan not runnable: " + JSON.stringify(includedIntegrationJobs(dialog.currentManifest).map(function (j) {return [j.jobId, j.status];})));
+         const tRun = Date.now();
+         dialog.runProcessingPlan();
+         res.timingsMs.process = Date.now() - tRun;
+         const m = dialog.currentManifest, mosaic = m && m.mosaic;
+         res.state = betaRun && betaRun.state;
+         if (mosaic) res.mosaic = (mosaic.filters || []).concat(mosaic.colorMasters || []).map(function (x) {return {filter: x.filter, path: x.masterPath};});
+         const omitted = ((mosaic && mosaic.omittedUnsolvedPanels) || []).concat((mosaic && mosaic.omittedPhotometryPanels) || []);
+         if (!mosaic || mosaic.status !== "COMPLETE")
+            throw Error((betaRun && betaRun.error && betaRun.error.message) || (m && m.processing && m.processing.lastError) || ("Mosaic not completed; state " + res.state));
+         if (omitted.length || (m.excludedGroupKeys || []).length)
+            throw Error("Partial mosaic rejected: omitted panels " + omitted.map(function (p) {return p.jobId;}).join(",") + "; excluded groups " + (m.excludedGroupKeys || []).length);
+         res.status = "success";
+      } catch (e) {
+         res.status = "failed"; res.error = String(e) + (e && e.stack ? "\n" + e.stack : "");
+      } finally {
+         save();
+      }
+   }
+   // ==== END HEADLESS AUTOMATION ====
    const dialog = new PipelineDialog;
-   try{dialog.execute();}finally{if(perfSession)perfStop();}
+   const automationArgs = automationArgsPath();
+   try{if(automationArgs)runAutomation(dialog,automationArgs);else dialog.execute();}finally{if(perfSession)perfStop();}
 })();
