@@ -8,6 +8,8 @@ param(
   [int]$TimeoutMin = 180,
   [string]$Like = '*',             # only targets whose full path matches this -like pattern
   [switch]$Resume,
+  [string]$VizierServer = '',
+  [string]$PixInsight = '',
   [string[]]$HeavyProcesses = @('PixInsight', 'ffmpeg', 'HandBrake', 'HandBrakeCLI', 'blender', 'MSBuild', 'devenv'),
   [int]$MaxCpuPercent = 70
 )
@@ -27,6 +29,8 @@ $bad = 0; $lines = @()
 foreach ($t in $targets) {
   $a = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $one, '-TargetDir', $t.FullName, '-TimeoutMin', $TimeoutMin)
   if ($Resume) { $a += '-Resume' }
+  if ($VizierServer) { $a += @('-VizierServer', $VizierServer) }
+  if ($PixInsight) { $a += @('-PixInsight', $PixInsight) }
   $line = (& powershell.exe @a | Select-Object -Last 1)
   if ($LASTEXITCODE -ne 0) { $bad++ }
   Write-Output $line; $lines += $line
