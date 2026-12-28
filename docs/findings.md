@@ -8,10 +8,10 @@ Laptop: i5-5200U, 2C/4T, 11.9 GB, no GPU. Desktop: machine.txt missing from its 
 | 1x2 Triangulum M33 | success, 4331 s | success |
 | 1x2 SNR G116.9+00.2 | success, 2940 s | success |
 | 1x3 Question Mark (mono, laptop trimmed to 15 lights/panel/filter) | success, 1127 s | mosaic completed (log ends "FINAL RGBSHO MASTER SET READY"); no result.json in bundle |
-| 2x3 LDN457 | FAILED (photometry) | not in bundle |
-| 4x4, 2x5, 2x6, 4x6, 4x8 | not run (too big for laptop) | not in bundle |
+| 2x3 LDN457 | FAILED (photometry) | LOST: bundle zip is truncated, see below |
+| 4x4, 2x5, 2x6, 4x6, 4x8 | not run (too big for laptop) | LOST: bundle zip is truncated, see below |
 
-Bundle was cut at 18:34 local, before the desktop finished its queue; larger mosaics are not in it yet.
+Bundle zip astrohog-results-20261227-1834.zip is corrupt: 7z reports "Headers Error ... data after end of archive" (3.1 GB readable, ~980 MB tail), and the entry list stops inside 1x3 Question Mark (after MasterLight_HOO.fits). Every target sorted after it (2x3 onward) and machine.txt are missing, so the desktop failures' logs were not received. Likely cause: bundle written with Compress-Archive (fails above 2 GB); fixed in e2e9299 by using tar.exe (zip64).
 
 ## LDN457 (laptop): "Photometry failed for R, G, B"
 1. Every adjacent panel edge (P1/P2 ... P5/P6, per filter) logs "Rejected photometry edge ... too few reliable, spatially distributed stars".
