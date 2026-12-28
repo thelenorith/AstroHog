@@ -10,6 +10,7 @@ param(
   [int]$TimeoutMin = 360,
   [string]$Like = '*',
   [switch]$Resume,
+  [switch]$BundleOnly,               # skip running; just zip what is already in each astrohog-out
   [string]$VizierServer = '',        # set e.g. https://vizier.cfa.harvard.edu/ if the CDS default returns 404
   [string]$PixInsight = 'C:\Program Files\PixInsight\bin\PixInsight.exe',
   [int]$MaxCpuPercent = 100          # desktop: do not refuse on CPU load
@@ -24,8 +25,11 @@ Write-Output "Root: $Root"
 $a = @{ Root = $Root; TimeoutMin = $TimeoutMin; Like = $Like; PixInsight = $PixInsight; MaxCpuPercent = $MaxCpuPercent }
 if ($Resume) { $a.Resume = $true }
 if ($VizierServer) { $a.VizierServer = $VizierServer }
-& (Join-Path $PSScriptRoot 'run_queue.ps1') @a
-$code = $LASTEXITCODE
+$code = 0
+if (-not $BundleOnly) {
+  & (Join-Path $PSScriptRoot 'run_queue.ps1') @a
+  $code = $LASTEXITCODE
+}
 
 # Bundle logs and the output images (MasterLight_*.fits, any size) per target.
 $stage = Join-Path $env:TEMP ("astrohog-results-" + [guid]::NewGuid().ToString('N'))

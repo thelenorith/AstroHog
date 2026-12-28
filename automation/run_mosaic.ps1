@@ -34,6 +34,8 @@ if ((Test-Path -LiteralPath (Join-Path $project 'astrohog-project.json')) -and -
 if (Get-Process PixInsight -ErrorAction SilentlyContinue) { Fail "another PixInsight.exe is running" }
 New-Item -ItemType Directory -Force -Path $project, $out | Out-Null
 $resultPath = Join-Path $out 'result.json'
+# -Resume with nothing saved to resume means: run fresh.
+if ($Resume -and -not (Test-Path -LiteralPath (Join-Path $project 'astrohog-project.json'))) { $Resume = [switch]$false }
 Remove-Item -LiteralPath $resultPath -ErrorAction SilentlyContinue
 
 # Desktop lock (PixInsight opens windows even in automation mode). Called in-process so the owner id stays stable.
@@ -83,6 +85,15 @@ else {
     if ($m.path -and (Test-Path -LiteralPath $m.path)) { Copy-Item -LiteralPath $m.path -Destination $out -Force; $copied += (Join-Path $out (Split-Path $m.path -Leaf)) }
   }
   if ($copied.Count) { $status = 'SUCCESS'; $detail = ($copied -join '; ') } else { $detail = 'success reported but no mosaic file found' }
+}
+# A half-built project (earlier run died before panels were solved) cannot be resumed: wipe it and run fresh once.
+if ($Resume -and $status -eq 'FAILED' -and $detail -match 'No saved project to resume|Cannot read solved panel metadata') {
+  Move-Item -LiteralPath (Join-Path $out 'logs') (Join-Path $out ('logs-failed-resume-' + (Get-Date -Format 'HHmmss'))) -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $project -Recurse -Force
+  $fresh = @{ TargetDir = $target; TimeoutMin = $TimeoutMin; PixInsight = $PixInsight; DesktopLock = $DesktopLock; VizierServer = $VizierServer; InstanceId = $InstanceId }
+  if ($NoLock) { $fresh.NoLock = $true }
+  & $PSCommandPath @fresh
+  exit $LASTEXITCODE
 }
 $secs = [int]((Get-Date) - $script:t0).TotalSeconds
 $summary = [ordered]@{ status = $status; target = $target; wallSeconds = $secs; timeoutMin = $TimeoutMin; timedOut = $timedOut; piExitCode = $exitCode; detail = $detail; script = $res }
