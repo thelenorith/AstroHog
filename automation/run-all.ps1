@@ -27,7 +27,7 @@ if ($VizierServer) { $a.VizierServer = $VizierServer }
 & (Join-Path $PSScriptRoot 'run_queue.ps1') @a
 $code = $LASTEXITCODE
 
-# Bundle logs and per-target results (not the multi-GB mosaics) for sending back.
+# Bundle logs and the output images (MasterLight_*.fits, any size) per target.
 $stage = Join-Path $env:TEMP ("astrohog-results-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Get-ChildItem -LiteralPath $Root -Directory | Where-Object { $_.Name -match '^\d+x\d+$' } | ForEach-Object {
@@ -36,7 +36,7 @@ Get-ChildItem -LiteralPath $Root -Directory | Where-Object { $_.Name -match '^\d
     if (Test-Path -LiteralPath $o) {
       $d = Join-Path $stage ($_.Parent.Name + '\' + $_.Name)
       New-Item -ItemType Directory -Force -Path $d | Out-Null
-      Get-ChildItem -LiteralPath $o -Recurse -File | Where-Object { $_.Length -lt 50MB } | ForEach-Object {
+      Get-ChildItem -LiteralPath $o -Recurse -File | ForEach-Object {
         $rel = $_.FullName.Substring($o.Length).TrimStart('\'); $dest = Join-Path $d $rel
         New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
         Copy-Item -LiteralPath $_.FullName -Destination $dest
@@ -50,7 +50,9 @@ $hw = Join-Path $stage 'machine.txt'
   "GPU: " + ((Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join '; '),
   "OS: " + (Get-CimInstance Win32_OperatingSystem).Caption) | Set-Content -LiteralPath $hw -Encoding UTF8
 $zip = Join-Path $Root ("astrohog-results-{0}.zip" -f (Get-Date -Format 'yyyyMMdd-HHmm'))
-Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+# tar.exe (bsdtar, in Windows 10+) writes zip64; Compress-Archive fails above 2 GB.
+& tar.exe -a -c -f $zip -C $stage .
+if ($LASTEXITCODE -ne 0) { throw "tar failed ($LASTEXITCODE)" }
 Remove-Item -LiteralPath $stage -Recurse -Force
 Write-Output "Results bundle: $zip"
 exit $code
