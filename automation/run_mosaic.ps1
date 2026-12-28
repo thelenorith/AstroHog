@@ -54,7 +54,7 @@ try {
   [IO.File]::WriteAllText($argsFile, $json, (New-Object Text.UTF8Encoding($false)))   # no BOM
   $runArg = '"-r={0},{1}"' -f $jsPath.Replace('\','/'), $argsFile.Replace('\','/')
   $argList = @('--automation-mode', "-n=$InstanceId", '--no-focus-stealing', $runArg, '--force-exit')
-  $p = Start-Process -FilePath $PixInsight -ArgumentList $argList -PassThru `
+  $p = Start-Process -FilePath $PixInsight -ArgumentList $argList -PassThru -WindowStyle Minimized `
         -RedirectStandardOutput (Join-Path $out 'pixinsight-stdout.txt') -RedirectStandardError (Join-Path $out 'pixinsight-stderr.txt')
   $null = $p.Handle   # cache handle so ExitCode is readable (PS 5.1)
   if (-not $p.WaitForExit([int]($TimeoutMin * 60 * 1000))) {
